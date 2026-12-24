@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>System Update</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#000;
+    color:#0f0;
+    font-family: 'Courier New', monospace;
+    overflow:hidden;
+    height:100vh;
+    width:100vw;
+    position:relative;
+  }
+  canvas#matrix { position:fixed; top:0; left:0; z-index:1; }
+  .overlay {
+    position:fixed; top:0; left:0; width:100%; height:100%;
+    z-index:5;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center;
+    background: rgba(0,0,0,0.3);
+  }
+  #terminal {
+    width:90%; max-width:700px;
+    background:rgba(0,0,0,0.85);
+    border:1px solid #0f0;
+    padding:15px;
+    font-size:13px;
+    text-align:left;
+    height:180px;
+    overflow:hidden;
+    box-shadow:0 0 20px #0f0;
+    margin-bottom:20px;
+  }
+  #hackedText {
+    font-size:0px;
+    color:#ff0000;
+    font-weight:bold;
+    text-shadow: 2px 2px 10px red, -2px -2px 10px red;
+    letter-spacing:4px;
+    opacity:0;
+    transition: all 0.3s;
+  }
+  .show-hacked { font-size:min(13vw, 65px) !important; opacity:1 !important; animation: glitch 0.3s infinite; }
+  @keyframes glitch {
+    0% { transform: translate(0); }
+    20% { transform: translate(-3px, 3px); }
+    40% { transform: translate(-3px, -3px); }
+    60% { transform: translate(3px, 3px); }
+    80% { transform: translate(3px, -3px); }
+    100% { transform: translate(0); }
+  }
+  .shake { animation: shakeScreen 0.15s infinite; }
+  @keyframes shakeScreen {
+    0% { transform: translate(1px, 1px); }
+    25% { transform: translate(-1px, -2px); }
+    50% { transform: translate(-2px, 1px); }
+    75% { transform: translate(2px, -1px); }
+    100% { transform: translate(1px, -1px); }
+  }
+  #progressWrap { width:90%; max-width:700px; color:#0f0; font-size:13px; text-align:left; display:none; margin-bottom:15px; }
+  .barBg { background:#111; border:1px solid #0f0; height:14px; margin:4px 0 12px; }
+  .barFill { background:#0f0; height:100%; width:0%; transition: width 1.2s linear; }
+
+  /* Recording banner */
+  #recBanner {
+    position:fixed; top:16px; right:16px; z-index:20;
+    display:none; align-items:center; gap:8px;
+    background:rgba(20,0,0,0.85); border:1px solid red; color:#f55;
+    padding:6px 12px; border-radius:20px; font-size:13px;
+  }
+  #recDot { width:10px; height:10px; border-radius:50%; background:red; animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+
+  /* Leak panel */
+  #leakPanel {
+    display:none;
+    width:90%; max-width:700px;
+    background:rgba(20,0,0,0.6);
+    border:1px solid #f55;
+    color:#f88;
+    font-size:13px;
+    text-align:left;
+    padding:12px;
+    margin-bottom:15px;
+  }
+
+  /* Countdown */
+  #countdownWrap {
+    display:none;
+    color:#ff3333;
+    font-size:min(6vw,30px);
+    font-weight:bold;
+    margin-bottom:10px;
+    text-shadow:0 0 10px red;
+  }
+
+  /* Fake cursor glitch text */
+  #glitchClick {
+    position:fixed;
+    display:none;
+    color:#f55;
+    font-size:12px;
+    z-index:30;
+    pointer-events:none;
+  }
+
+  /* Blue screen flash */
+  #blueFlash {
+    position:fixed; top:0; left:0; width:100%; height:100%;
+    background:#0a1a6e;
+    color:#fff;
+    z-index:50;
+    display:none;
+    flex-direction:column;
+    align-items:center; justify-content:center;
+    font-family:'Courier New', monospace;
+    text-align:center;
+    padding:20px;
+  }
+  #blueFlash h1 { font-size:min(10vw,48px); margin-bottom:10px; }
+  #blueFlash p { font-size:14px; max-width:500px; }
+
+  #finalFreeze {
+    display:none;
+    color:#f55;
+    font-size:16px;
+    margin-top:10px;
+    letter-spacing:2px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="matrix"></canvas>
+<div id="recBanner"><div id="recDot"></div><span>● RECORDING</span></div>
+<div id="blueFlash">
+  <h1>:(</h1>
+  <p id="blueFlashText">A fatal error has occurred. Your system has stopped responding.</p>
+</div>
+
+<div class="overlay" id="mainOverlay">
+  <div id="terminal"></div>
+  <div id="hackedText">YOU HAVE BEEN HACKED</div>
+  <div id="progressWrap">
+    <div>Extracting saved passwords...</div>
+    <div class="barBg"><div class="barFill" id="bar1"></div></div>
+    <div>Accessing camera feed...</div>
+    <div class="barBg"><div class="barFill" id="bar2"></div></div>
+    <div>Uploading contacts to remote server...</div>
+    <div class="barBg"><div class="barFill" id="bar3"></div></div>
+    <div>Locking device...</div>
+    <div class="barBg"><div class="barFill" id="bar4"></div></div>
+  </div>
+
+  <div id="leakPanel">
+    <div id="leakLines"></div>
+  </div>
+
+  <div id="countdownWrap">Device will be wiped in <span id="countdownNum">60</span>s</div>
+
+  <div id="finalFreeze">...</div>
+</div>
+
+<div id="glitchClick">⚠ unauthorized access detected</div>
+
+<script>
+// ---------- Matrix rain ----------
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+const letters = "アイウエオカキクケコサシスセソタチツテト0123456789";
+const fontSize = 16;
+const columns = canvas.width / fontSize;
+const drops = Array(Math.floor(columns)).fill(1);
+
+function drawMatrix() {
+  ctx.fillStyle = "rgba(0,0,0,0.05)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = "#0f0";
+  ctx.font = fontSize + "px monospace";
+  for (let i=0;i<drops.length;i++){
+    const text = letters[Math.floor(Math.random()*letters.length)];
+    ctx.fillText(text, i*fontSize, drops[i]*fontSize);
+    if (drops[i]*fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+    drops[i]++;
+  }
+}
+setInterval(drawMatrix, 40);
+
+// ---------- Jumpscare beep sound (generated, no file needed) ----------
+function playBeep(freq=900, duration=0.15, type='square', vol=0.15){
+  try{
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.value = vol;
+    o.connect(g); g.connect(ac.destination);
+    o.start();
+    setTimeout(()=>{ o.stop(); }, duration*1000);
+  }catch(e){}
+}
+
+// ---------- Fake terminal typing ----------
+const terminal = document.getElementById('terminal');
+const lines = [
+  "> initializing connection...",
+  "> bypassing firewall [OK]",
+  "> spoofing IP address...",
+  "> connected to target device",
+  "> scanning system files...",
+  "> found 1,204 files",
+  "> injecting payload.exe",
+  "> privilege escalation [SUCCESS]",
+  "> root access granted",
+  "> deploying remote shell...",
+];
+
+let lineIndex = 0;
+function typeLine() {
+  if (lineIndex < lines.length) {
+    const p = document.createElement('div');
+    terminal.appendChild(p);
+    let text = lines[lineIndex];
+    let charIndex = 0;
+    const typing = setInterval(()=>{
+      p.textContent += text[charIndex];
+      charIndex++;
+      if(charIndex >= text.length){
+        clearInterval(typing);
+        lineIndex++;
+        setTimeout(typeLine, 220);
+      }
+    }, 22);
+  } else {
+    setTimeout(startHackedSequence, 500);
+  }
+}
+setTimeout(typeLine, 500);
+
+// ---------- Hacked sequence ----------
+function startHackedSequence(){
+  playBeep(1200, 0.2);
+  const h = document.getElementById('hackedText');
+  h.classList.add('show-hacked');
+  document.body.classList.add('shake');
+  document.getElementById('recBanner').style.display = 'flex';
+
+  setTimeout(()=>{
+    document.getElementById('progressWrap').style.display = 'block';
+    document.getElementById('bar1').style.width = '100%';
+  }, 400);
+  setTimeout(()=>{ document.getElementById('bar2').style.width = '100%'; playBeep(700,0.1); }, 1800);
+  setTimeout(()=>{ document.getElementById('bar3').style.width = '100%'; playBeep(700,0.1); }, 3200);
+  setTimeout(()=>{ document.getElementById('bar4').style.width = '100%'; playBeep(500,0.15); }, 4600);
+
+  setTimeout(()=>{
+    document.body.classList.remove('shake');
+    startLeakReveal();
+  }, 6000);
+}
+
+// ---------- Fake IP / location leak ----------
+function startLeakReveal(){
+  const panel = document.getElementById('leakPanel');
+  panel.style.display = 'block';
+  const linesEl = document.getElementById('leakLines');
+  const fakeIP = `${rand(100,220)}.${rand(10,255)}.${rand(1,255)}.${rand(1,255)}`;
+  const leakLines = [
+    "> target IP located: " + fakeIP,
+    "> location triangulation in progress...",
+    "> approximate location acquired",
+    "> device model fingerprint captured",
+    "> browser session hijacked",
+    "> sending data to remote server [████████] 100%"
+  ];
+  let i=0;
+  function next(){
+    if(i<leakLines.length){
+      const d = document.createElement('div');
+      linesEl.appendChild(d);
+      d.textContent = leakLines[i];
+      playBeep(400+i*50, 0.08);
+      i++;
+      setTimeout(next, 900);
+    } else {
+      setTimeout(startCountdown, 800);
+    }
+  }
+  next();
+}
+
+function rand(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+
+// ---------- Countdown ----------
+let countdownTimer;
+function startCountdown(){
+  const wrap = document.getElementById('countdownWrap');
+  const numEl = document.getElementById('countdownNum');
+  wrap.style.display = 'block';
+  let n = 15;
+  numEl.textContent = n;
+  countdownTimer = setInterval(()=>{
+    n--;
+    numEl.textContent = n;
+    if(n <= 10 && n % 3 === 0) flashBlueScreen();
+    if(n <= 5) playBeep(800,0.1);
+    if(n<=0){
+      clearInterval(countdownTimer);
+      finalGlitchLoop();
+    }
+  }, 1000);
+}
+
+// ---------- Blue screen flash ----------
+const blueMsgs = [
+  "A fatal error has occurred. Your system has stopped responding.",
+  "Critical process terminated unexpectedly.",
+  "Memory corruption detected. Recovering...",
+];
+function flashBlueScreen(){
+  const bf = document.getElementById('blueFlash');
+  document.getElementById('blueFlashText').textContent = blueMsgs[rand(0,blueMsgs.length-1)];
+  bf.style.display = 'flex';
+  playBeep(150, 0.3, 'sawtooth', 0.1);
+  setTimeout(()=>{ bf.style.display = 'none'; }, 350);
+}
+
+// ---------- Random screen flicker (ongoing) ----------
+setInterval(()=>{
+  if(Math.random() < 0.05){
+    document.body.style.filter = "invert(1)";
+    setTimeout(()=>{ document.body.style.filter = "none"; }, 80);
+  }
+}, 1500);
+
+// ---------- Fake cursor glitch text on click/move ----------
+const glitchEl = document.getElementById('glitchClick');
+document.addEventListener('mousemove', (e)=>{
+  if(Math.random() < 0.015){
+    glitchEl.style.left = (e.clientX+10)+'px';
+    glitchEl.style.top = (e.clientY+10)+'px';
+    glitchEl.style.display = 'block';
+    setTimeout(()=>{ glitchEl.style.display='none'; }, 600);
+  }
+});
+document.addEventListener('click', ()=>{ playBeep(rand(300,900), 0.08); });
+
+// ---------- Final creepy freeze (no exit, no explanation) ----------
+function finalGlitchLoop(){
+  document.getElementById('countdownWrap').textContent = "CONNECTION LOST";
+  const f = document.getElementById('finalFreeze');
+  f.style.display = 'block';
+  let dots = 0;
+  setInterval(()=>{
+    dots = (dots+1)%4;
+    f.textContent = '.'.repeat(dots) || '\u00A0';
+  }, 500);
+  // occasional random beeps forever to keep tension up
+  setInterval(()=>{
+    if(Math.random() < 0.3) playBeep(rand(200,1000), 0.1);
+  }, 4000);
+}
+
+window.addEventListener('resize', ()=>{
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+});
+</script>
+
+</body>
+</html>
